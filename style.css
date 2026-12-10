@@ -1,0 +1,116 @@
+/* Theme: night sky + moon + medicine (MCAT prep) */
+:root {
+  --sky-top: #060a1f; --sky-bottom: #141a3d;
+  --ink: #eef0fb; --muted: #9aa3c7; --line: rgba(255, 255, 255, .09);
+  --card: rgba(20, 26, 61, .62); --card-edge: rgba(180, 190, 255, .16);
+  --moon: #f3edd7; --moon-glow: rgba(243, 237, 215, .45);
+  --mint: #5eead4;          /* "scrubs" teal: the medical accent */
+  --pulse: #fb7185;         /* heartbeat red, used sparingly */
+  --accent: var(--mint);
+  --good: #f3edd7; --bad: rgba(255, 255, 255, .06);
+}
+* { box-sizing: border-box; }
+html { background: var(--sky-top); }
+body {
+  margin: 0; min-height: 100vh; color: var(--ink);
+  font: 16px/1.5 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  background:
+    radial-gradient(1200px 600px at 85% -10%, rgba(94, 234, 212, .10), transparent 60%),
+    radial-gradient(900px 500px at -10% 30%, rgba(129, 140, 248, .14), transparent 60%),
+    linear-gradient(180deg, var(--sky-top), var(--sky-bottom) 70%, #1d1846);
+  background-attachment: fixed;
+}
+/* Starfield: two layers so some stars twinkle */
+body::before, body::after {
+  content: ""; position: fixed; inset: 0; pointer-events: none; z-index: 0;
+}
+body::before {
+  background-image:
+    radial-gradient(1px 1px at 12% 18%, #fff, transparent), radial-gradient(1px 1px at 27% 72%, #fff, transparent),
+    radial-gradient(1px 1px at 41% 33%, #dfe6ff, transparent), radial-gradient(1px 1px at 58% 12%, #fff, transparent),
+    radial-gradient(1px 1px at 66% 54%, #fff, transparent), radial-gradient(1px 1px at 79% 81%, #dfe6ff, transparent),
+    radial-gradient(1px 1px at 91% 39%, #fff, transparent), radial-gradient(1px 1px at 5% 91%, #fff, transparent),
+    radial-gradient(1px 1px at 34% 94%, #fff, transparent), radial-gradient(1px 1px at 72% 26%, #fff, transparent),
+    radial-gradient(1px 1px at 18% 48%, #dfe6ff, transparent), radial-gradient(1px 1px at 52% 63%, #fff, transparent),
+    radial-gradient(1px 1px at 86% 66%, #fff, transparent), radial-gradient(1px 1px at 96% 8%, #fff, transparent);
+  background-size: 420px 420px; opacity: .7;
+}
+body::after {
+  background-image:
+    radial-gradient(1.6px 1.6px at 22% 8%, #fff, transparent), radial-gradient(1.6px 1.6px at 63% 41%, #fff, transparent),
+    radial-gradient(1.4px 1.4px at 8% 62%, #c7d2fe, transparent), radial-gradient(1.6px 1.6px at 88% 22%, #fff, transparent),
+    radial-gradient(1.4px 1.4px at 47% 86%, #99f6e4, transparent), radial-gradient(1.6px 1.6px at 76% 70%, #fff, transparent);
+  background-size: 640px 640px; animation: twinkle 5s ease-in-out infinite alternate;
+}
+@keyframes twinkle { from { opacity: .35; } to { opacity: 1; } }
+@media (prefers-reduced-motion: reduce) { body::after { animation: none; } .ecg path { animation: none !important; } }
+
+main { position: relative; z-index: 1; max-width: 520px; margin: 0 auto; padding: 26px 18px 60px; }
+
+/* Header: moon + title + heartbeat line */
+.hero { display: flex; align-items: center; gap: 16px; }
+.hero h1 { font-size: 28px; margin: 0; letter-spacing: -.01em; }
+.hero .tag { color: var(--mint); font-size: 13px; font-weight: 600; letter-spacing: .08em; text-transform: uppercase; }
+.moon { width: 64px; height: 64px; flex: none; filter: drop-shadow(0 0 18px var(--moon-glow)); }
+.ecg { display: block; width: 100%; height: 34px; margin: 6px 0 2px; }
+.ecg path { fill: none; stroke: var(--mint); stroke-width: 2; stroke-linecap: round; stroke-linejoin: round;
+  stroke-dasharray: 600; stroke-dashoffset: 600; animation: beat 3.2s linear infinite; filter: drop-shadow(0 0 4px rgba(94,234,212,.7)); }
+@keyframes beat { 0% { stroke-dashoffset: 600; } 60%, 100% { stroke-dashoffset: 0; } }
+
+.date { color: var(--muted); margin: 0 0 18px; }
+.card { background: var(--card); border: 1px solid var(--card-edge); border-radius: 16px;
+  padding: 6px 18px 14px; margin-bottom: 16px; backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px);
+  box-shadow: 0 10px 30px rgba(0, 0, 0, .25); }
+.section { display: flex; align-items: center; gap: 8px; color: var(--mint); font-size: 12px; font-weight: 700;
+  letter-spacing: .1em; text-transform: uppercase; margin: 14px 0 4px; }
+.section::before { content: attr(data-icon); font-size: 14px; letter-spacing: 0; }
+.item { display: flex; align-items: center; gap: 12px; padding: 12px 0; border-top: 1px solid var(--line); cursor: pointer; }
+.section + .item { border-top: 0; }
+.item .task { flex: 1; transition: color .2s; }
+.item .time { color: var(--muted); font-size: 14px; white-space: nowrap; }
+
+/* Checkbox: an empty orbit that fills into a glowing moon */
+.item input { appearance: none; -webkit-appearance: none; width: 24px; height: 24px; margin: 0; flex: none; cursor: pointer;
+  border-radius: 50%; border: 2px solid rgba(154, 163, 199, .6); background: transparent; display: grid; place-items: center;
+  transition: all .2s; }
+.item input:checked { border-color: var(--moon);
+  background: radial-gradient(circle at 35% 35%, #fffdf3, var(--moon) 55%, #d9cfa9);
+  box-shadow: 0 0 12px var(--moon-glow); }
+.item input:focus-visible { outline: 2px solid var(--mint); outline-offset: 3px; }
+.item:has(input:checked) .task { color: var(--muted); text-decoration: line-through; text-decoration-color: rgba(243,237,215,.5); }
+
+label.field { display: block; font-weight: 600; margin: 14px 0 6px; }
+input[type=text], input[type=email], textarea { width: 100%; font: inherit; color: var(--ink); padding: 11px 12px;
+  border: 1px solid var(--card-edge); border-radius: 10px; background: rgba(6, 10, 31, .55); }
+input::placeholder, textarea::placeholder { color: #6b74a0; }
+input:focus, textarea:focus { outline: none; border-color: var(--mint); box-shadow: 0 0 0 3px rgba(94, 234, 212, .18); }
+textarea { min-height: 90px; resize: vertical; }
+button { width: 100%; font: inherit; font-weight: 700; padding: 14px; border: 0; border-radius: 12px; cursor: pointer; margin-top: 10px;
+  color: #04201c; background: linear-gradient(135deg, #99f6e4, var(--mint)); box-shadow: 0 6px 20px rgba(94, 234, 212, .25); }
+button:disabled { opacity: .55; cursor: default; }
+
+/* Webcam photo */
+.hint { color: var(--muted); font-size: 14px; margin: 2px 0 10px; }
+.hint.bad { color: #fecdd3; }
+.frame { position: relative; aspect-ratio: 16 / 9; border-radius: 12px; overflow: hidden;
+  background: rgba(6, 10, 31, .7); border: 1px dashed rgba(94, 234, 212, .35); }
+.frame video, .frame img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.frame video { transform: scaleX(-1); } /* mirror the live preview like a selfie cam */
+.placeholder { position: absolute; inset: 0; display: grid; place-content: center; text-align: center;
+  font-size: 34px; color: var(--muted); }
+.placeholder span { font-size: 14px; margin-top: 4px; }
+button.ghost { background: transparent; color: var(--mint); border: 1px solid rgba(94, 234, 212, .4); box-shadow: none; }
+
+/* Moon-phase progress */
+.phase { display: flex; align-items: center; justify-content: center; gap: 10px; color: var(--muted); font-size: 14px; margin-top: 12px; }
+.phase svg { width: 28px; height: 28px; filter: drop-shadow(0 0 6px var(--moon-glow)); }
+
+.msg { padding: 12px 14px; border-radius: 10px; margin-bottom: 16px; border: 1px solid; }
+.msg.err { background: rgba(251, 113, 133, .12); color: #fecdd3; border-color: rgba(251, 113, 133, .35); }
+.msg.warn { background: rgba(243, 237, 215, .08); color: var(--moon); border-color: rgba(243, 237, 215, .25); }
+.done { text-align: center; padding: 36px 10px; }
+.done .moon { width: 110px; height: 110px; margin: 0 auto 8px; display: block; }
+.done h2 { margin: 6px 0; }
+.hidden { display: none !important; }
+a { color: var(--mint); }
+code { color: var(--moon); }

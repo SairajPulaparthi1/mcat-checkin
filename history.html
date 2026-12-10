@@ -1,0 +1,210 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Mission Log · MCAT Prep</title>
+<meta name="theme-color" content="#060a1f">
+<link rel="stylesheet" href="style.css">
+<style>
+  .grid { display: grid; grid-template-columns: repeat(7, 1fr); gap: 6px; margin: 10px 0 6px; }
+  .dow { font-size: 12px; color: var(--muted); text-align: center; }
+  .day { aspect-ratio: 1; border-radius: 50%; background: var(--bad); display: grid; place-items: center;
+    font-size: 13px; color: var(--muted); cursor: default; border: 2px solid transparent; position: relative; }
+  .day.has { cursor: pointer; color: #1b1a2e; font-weight: 700; }
+  .day.full { box-shadow: 0 0 14px var(--moon-glow); }
+  .day.sel { border-color: var(--mint); }
+  .day.today { outline: 1px dashed var(--mint); outline-offset: 2px; }
+  .day.pending::after { content: ""; position: absolute; top: 2px; right: 2px; width: 9px; height: 9px; border-radius: 50%;
+    background: var(--mint); box-shadow: 0 0 6px var(--mint); }
+  .review { color: var(--mint); font-size: 14px; margin: 10px 0 0; }
+  .photo { margin: 10px 0 4px; border-radius: 12px; overflow: hidden; aspect-ratio: 16 / 9; background: rgba(6,10,31,.7); }
+  .photo img { width: 100%; height: 100%; object-fit: cover; display: block; }
+  .day.future { background: transparent; color: #3c4470; }
+  .legend { display: flex; gap: 14px; font-size: 13px; color: var(--muted); align-items: center; }
+  .sw { width: 12px; height: 12px; border-radius: 3px; display: inline-block; vertical-align: -1px; margin-right: 4px; }
+  .stats { display: flex; gap: 10px; margin: 6px 0 16px; }
+  .stat { flex: 1; background: var(--card); border: 1px solid var(--card-edge); border-radius: 14px; padding: 10px 12px;
+    backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px); }
+  .stat b { display: block; font-size: 22px; color: var(--moon); }
+  .stat span { font-size: 13px; color: var(--muted); }
+  .entry h3 { margin: 14px 0 2px; }
+  .entry .meta { color: var(--muted); font-size: 14px; }
+  .entry ul { margin: 6px 0; padding-left: 20px; }
+  .row { display: flex; justify-content: space-between; align-items: center; }
+  .link { background: none; color: var(--accent); width: auto; padding: 0; margin: 0; font-weight: 500; }
+</style>
+<script src="config.js"></script>
+<script src="theme.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+</head>
+<body>
+<main>
+  <div class="row">
+    <div class="hero">
+      <span id="heroMoon"></span>
+      <div><div class="tag">Admin · MCAT Prep</div><h1>Mission Log</h1></div>
+    </div>
+    <button class="link hidden" id="out">Sign out</button>
+  </div>
+  <div id="ecg"></div>
+  <p class="date">Last 5 weeks of check-ins · <a href="index.html?demo" target="_blank">See what the person sees ↗</a></p>
+  <div id="notice"></div>
+
+  <div class="card hidden" id="login">
+    <label class="field" for="email">Your email</label>
+    <input type="email" id="email" required>
+    <button id="send">Email me a sign-in link</button>
+  </div>
+
+  <div class="hidden" id="app">
+    <div class="stats">
+      <div class="stat"><b id="sDays">–</b><span>days checked in</span></div>
+      <div class="stat"><b id="sStreak">–</b><span>day streak</span></div>
+      <div class="stat"><b id="sAvg">–</b><span>avg. tasks done</span></div>
+    </div>
+    <div class="card">
+      <div class="grid" id="grid"></div>
+      <div class="legend">
+        <span><i class="sw" style="background:var(--bad);border-radius:50%"></i>No check-in</span>
+        <span><i class="sw" style="background:#7c86b8;border-radius:50%"></i>Some</span>
+        <span><i class="sw" style="background:#c9d1f0;border-radius:50%"></i>Most</span>
+        <span><i class="sw" style="background:var(--moon);border-radius:50%;box-shadow:0 0 6px var(--moon-glow)"></i>Full moon</span>
+      </div>
+      <p class="review" id="review"></p>
+    </div>
+    <div class="card entry" id="detail"><p class="meta">Tap a colored day to see what was done.</p></div>
+  </div>
+</main>
+
+<script>
+const { SUPABASE_URL, SUPABASE_ANON_KEY } = window.APP_CONFIG;
+const configured = !SUPABASE_URL.includes("YOUR-PROJECT") && !SUPABASE_ANON_KEY.includes("YOUR-");
+const $ = (id) => document.getElementById(id);
+const notice = (t, k) => $("notice").innerHTML = t ? `<div class="msg ${k}">${t}</div>` : "";
+const esc = (s) => String(s ?? "").replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+const iso = (d) => d.toLocaleDateString("en-CA");
+$("heroMoon").innerHTML = moonSVG(1, "moon", true);
+$("ecg").innerHTML = ecgSVG();
+
+const demo = !configured || new URLSearchParams(location.search).has("demo");
+let api; // photo helpers: photoUrl(path) and accept(id, yes)
+
+if (demo) {
+  const sample = (hue) => "data:image/svg+xml," + encodeURIComponent(
+    `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 360"><rect width="640" height="360" fill="hsl(${hue},35%,22%)"/>` +
+    `<circle cx="320" cy="150" r="60" fill="hsl(${hue},30%,45%)"/><rect x="210" y="230" width="220" height="130" rx="60" fill="hsl(${hue},30%,45%)"/>` +
+    `<text x="20" y="340" fill="#fff" opacity=".6" font-family="sans-serif" font-size="20">Sample webcam photo</text></svg>`);
+  const accepted = {};
+  api = { photoUrl: async (p) => sample(p.length * 37 % 360), accept: async (id, yes) => { accepted[id] = yes; return {}; } };
+  notice('<b>Preview mode</b> — sample data, not real check-ins.' + (configured ? "" : " Connect Supabase in <code>config.js</code> to see real ones."), "warn");
+  const all = window.ROUTINE.flatMap(s => s.items.map(i => i.task));
+  const mk = (off, n, notes) => { const d = new Date(); d.setDate(d.getDate() - off); d.setHours(9, 12);
+    return { id: off, day: iso(d), created_at: d.toISOString(), name: "Alex", completed: all.slice(0, n), missed: all.slice(n), notes,
+             photo_path: `demo/${"x".repeat(off + 3)}.jpg`, photo_accepted: off > 3 }; };
+  const rows = [mk(0, 10, "Felt great today!"), mk(1, 7), mk(2, 10), mk(3, 4, "Slept in."), mk(6, 9), mk(9, 10), mk(10, 6)];
+  load({ from: () => ({ select: () => ({ gte: () => ({ order: async () => ({ data: rows, error: null }) }) }) }) });
+} else {
+  const db = supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
+  api = {
+    photoUrl: async (path) => (await db.storage.from("checkin-photos").createSignedUrl(path, 3600)).data?.signedUrl,
+    accept: (id, yes) => db.from("checkins").update({ photo_accepted: yes }).eq("id", id),
+  };
+
+  $("send").onclick = async () => {
+    const email = $("email").value.trim();
+    if (!email) return;
+    const { error } = await db.auth.signInWithOtp({ email, options: { emailRedirectTo: location.href.split("#")[0] } });
+    notice(error ? esc(error.message) : "Check your inbox for the sign-in link.", error ? "err" : "warn");
+  };
+  $("out").onclick = async () => { await db.auth.signOut(); location.reload(); };
+
+  db.auth.getSession().then(({ data }) => data.session ? load(db) : $("login").classList.remove("hidden"));
+  db.auth.onAuthStateChange((ev) => { if (ev === "SIGNED_IN") location.replace(location.pathname); });
+}
+
+async function load(db) {
+  if (!demo) $("out").classList.remove("hidden");
+  const start = new Date(); start.setDate(start.getDate() - start.getDay() - 28); // 5 full weeks: Sunday 4 weeks ago → this Saturday
+  const { data, error } = await db.from("checkins").select("*").gte("day", iso(start)).order("created_at");
+  if (error) return notice(esc(error.message), "err");
+  if (!data.length && !demo) notice("No check-ins yet — or you're signed in with an email that isn't the owner email in setup.sql.", "warn");
+
+  const byDay = {}; // latest submission per day wins
+  for (const r of data) byDay[r.day] = r;
+  $("app").classList.remove("hidden");
+
+  for (const d of ["S", "M", "T", "W", "T", "F", "S"]) $("grid").insertAdjacentHTML("beforeend", `<div class="dow">${d}</div>`);
+  const todayISO = iso(new Date());
+  for (let i = 0; i < 35; i++) {
+    const d = new Date(start); d.setDate(start.getDate() + i);
+    const key = iso(d), r = byDay[key];
+    const cell = document.createElement("div");
+    cell.className = "day"; cell.textContent = d.getDate();
+    if (key > todayISO) cell.classList.add("future");
+    if (key === todayISO) cell.classList.add("today");
+    if (r) {
+      const total = r.completed.length + r.missed.length, pct = total ? r.completed.length / total : 0;
+      cell.classList.add("has");
+      cell.style.background = pct === 1 ? "radial-gradient(circle at 35% 35%, #fffdf3, var(--moon) 60%, #d9cfa9)" : pct >= 0.5 ? "#c9d1f0" : "#7c86b8";
+      if (pct === 1) cell.classList.add("full");
+      if (r.photo_path && !r.photo_accepted) cell.classList.add("pending");
+      cell.title = `${r.completed.length}/${total} done`;
+      cell.onclick = () => { document.querySelectorAll(".day.sel").forEach(x => x.classList.remove("sel")); cell.classList.add("sel"); show(r, cell); };
+    }
+    $("grid").append(cell);
+  }
+
+  const days = Object.values(byDay);
+  $("sDays").textContent = days.length;
+  $("sAvg").textContent = days.length
+    ? Math.round(100 * days.reduce((a, r) => a + r.completed.length / Math.max(1, r.completed.length + r.missed.length), 0) / days.length) + "%"
+    : "–";
+  let streak = 0; const d = new Date();
+  if (!byDay[iso(d)]) d.setDate(d.getDate() - 1); // today not in yet doesn't break the streak
+  while (byDay[iso(d)]) { streak++; d.setDate(d.getDate() - 1); }
+  $("sStreak").textContent = streak;
+  const toReview = days.filter(r => r.photo_path && !r.photo_accepted).length;
+  $("review").textContent = toReview ? `📷 ${toReview} photo${toReview > 1 ? "s" : ""} to review — tap a day with a teal dot.` : "📷 All photos reviewed.";
+
+  if (byDay[todayISO]) show(byDay[todayISO], document.querySelector(".day.today"));
+}
+
+function renderAccept(r, cell) {
+  const b = $("acceptBtn");
+  b.textContent = r.photo_accepted ? "✓ Accepted — undo" : "Accept photo";
+  b.classList.toggle("ghost", r.photo_accepted);
+  b.onclick = async () => {
+    b.disabled = true;
+    const { error } = await api.accept(r.id, !r.photo_accepted);
+    b.disabled = false;
+    if (error) return notice("Couldn't save: " + esc(error.message), "err");
+    r.photo_accepted = !r.photo_accepted;
+    cell?.classList.toggle("pending", !r.photo_accepted);
+    renderAccept(r, cell);
+    const left = document.querySelectorAll(".day.pending").length;
+    $("review").textContent = left ? `📷 ${left} photo${left > 1 ? "s" : ""} to review — tap a day with a teal dot.` : "📷 All photos reviewed.";
+  };
+}
+
+async function show(r, cell) {
+  const when = new Date(r.day + "T12:00").toLocaleDateString(undefined, { weekday: "long", month: "long", day: "numeric" });
+  const sent = new Date(r.created_at).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
+  const li = (a) => a.length ? a.map(x => `<li>${esc(x)}</li>`).join("") : "<li>—</li>";
+  $("detail").innerHTML = `
+    <h3>${esc(when)}</h3>
+    <p class="meta">${esc(r.name)} · sent ${sent} · ${r.completed.length} of ${r.completed.length + r.missed.length} done</p>
+    ${r.photo_path ? `<div class="photo"><img id="photoImg" alt="Check-in photo"></div><button id="acceptBtn"></button>`
+                   : `<p class="meta">No photo with this check-in.</p>`}
+    <p><b style="color:var(--moon)">🌕 Done</b></p><ul>${li(r.completed)}</ul>
+    <p><b style="color:var(--pulse)">🌑 Not done</b></p><ul>${li(r.missed)}</ul>
+    ${r.notes ? `<p><b>Notes</b></p><p>${esc(r.notes)}</p>` : ""}`;
+  if (r.photo_path) {
+    renderAccept(r, cell);
+    const url = await api.photoUrl(r.photo_path);
+    if (url && $("photoImg")) $("photoImg").src = url;
+  }
+}
+</script>
+</body>
+</html>

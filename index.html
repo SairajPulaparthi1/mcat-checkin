@@ -1,0 +1,183 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Daily Orbit · MCAT Prep</title>
+<meta name="theme-color" content="#060a1f">
+<link rel="stylesheet" href="style.css">
+<script src="config.js"></script>
+<script src="theme.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+</head>
+<body>
+<main>
+  <div class="hero">
+    <span id="heroMoon"></span>
+    <div>
+      <div class="tag">Future Doctor · MCAT Prep</div>
+      <h1>Daily Orbit</h1>
+    </div>
+  </div>
+  <div id="ecg"></div>
+  <p class="date" id="date"></p>
+  <div id="notice"></div>
+
+  <form id="form">
+    <div class="card" id="list"></div>
+
+    <div class="card cam">
+      <div class="section" data-icon="📷">Today's photo · required</div>
+      <p class="hint" id="camHint">Before you submit, take a photo with your laptop camera.</p>
+      <div class="frame" id="frame">
+        <video id="video" autoplay playsinline muted class="hidden"></video>
+        <img id="shot" alt="Your photo" class="hidden">
+        <div class="placeholder" id="placeholder">📷<span>Camera is off</span></div>
+      </div>
+      <button type="button" id="camStart">Turn on camera</button>
+      <button type="button" id="camSnap" class="hidden">Take photo</button>
+      <button type="button" id="camRetake" class="ghost hidden">Retake</button>
+    </div>
+
+    <div class="card">
+      <label class="field" for="name">Your name</label>
+      <input type="text" id="name" maxlength="60" required autocomplete="name">
+      <label class="field" for="notes">Notes (optional)</label>
+      <textarea id="notes" maxlength="2000" placeholder="How did today go? What did you study?"></textarea>
+      <button type="submit" id="submit">Submit today's check-in</button>
+      <p class="phase" id="progress"></p>
+    </div>
+  </form>
+
+  <div class="done hidden" id="done">
+    <span id="doneMoon"></span>
+    <h2 id="doneTitle">Logged!</h2>
+    <p id="doneText"></p>
+    <p><a href="#" id="again">Edit and send again</a></p>
+  </div>
+</main>
+
+<script>
+const { SUPABASE_URL, SUPABASE_ANON_KEY } = window.APP_CONFIG;
+const configured = !SUPABASE_URL.includes("YOUR-PROJECT") && !SUPABASE_ANON_KEY.includes("YOUR-");
+const demo = !configured || new URLSearchParams(location.search).has("demo");
+const db = demo ? null : supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
+const today = new Date();
+const dayISO = today.toLocaleDateString("en-CA"); // YYYY-MM-DD in the person's local time
+const $ = (id) => document.getElementById(id);
+
+$("date").textContent = today.toLocaleDateString(undefined, { weekday: "long", month: "long", day: "numeric", year: "numeric" });
+$("name").value = localStorage.getItem("checkin-name") || "";
+
+function notice(text, kind) { $("notice").innerHTML = text ? `<div class="msg ${kind}">${text}</div>` : ""; }
+if (demo) notice('<b>Preview mode</b> — this is exactly what the person sees, but nothing is saved or emailed. <a href="history.html?demo">See the admin view →</a>', "warn");
+else if (localStorage.getItem("checkin-last") === dayISO) notice("You already checked in today — sending again adds an updated entry.", "warn");
+
+// Build checklist
+const all = [];
+for (const { section, items } of window.ROUTINE) {
+  const h = document.createElement("div");
+  h.className = "section"; h.textContent = section;
+  h.dataset.icon = { Morning: "☀️", Day: "🩺", Evening: "🌙" }[section] || "✦";
+  $("list").append(h);
+  for (const { time, task } of items) {
+    const row = document.createElement("label");
+    row.className = "item";
+    const cb = document.createElement("input");
+    cb.type = "checkbox"; cb.addEventListener("change", updateProgress);
+    const t = document.createElement("span"); t.className = "task"; t.textContent = task;
+    const tm = document.createElement("span"); tm.className = "time"; tm.textContent = time;
+    row.append(cb, t, tm);
+    $("list").append(row);
+    all.push({ task, cb });
+  }
+}
+function updateProgress() {
+  const n = all.filter(x => x.cb.checked).length;
+  $("progress").innerHTML = moonSVG(n / all.length) + `<span>${n} of ${all.length} done · ${phaseName(n / all.length)}</span>`;
+}
+function phaseName(p) {
+  return p === 0 ? "New moon" : p < .35 ? "Waxing crescent" : p < .65 ? "First quarter" : p < 1 ? "Waxing gibbous" : "Full moon 🌕";
+}
+$("heroMoon").innerHTML = moonSVG(1, "moon", true);
+$("ecg").innerHTML = ecgSVG();
+updateProgress();
+
+// ---- Webcam photo (required) ----
+let stream = null, photo = null; // photo = JPEG Blob
+const show = (id, on) => $(id).classList.toggle("hidden", !on);
+function setHint(text, bad) { $("camHint").textContent = text; $("camHint").classList.toggle("bad", !!bad); }
+function stopCamera() { stream?.getTracks().forEach(t => t.stop()); stream = null; }
+
+$("camStart").onclick = async () => {
+  if (!navigator.mediaDevices?.getUserMedia) return setHint("This browser can't use the camera. Please open the link in Google Chrome.", true);
+  try {
+    stream = await navigator.mediaDevices.getUserMedia({ video: { width: { ideal: 1280 }, height: { ideal: 720 } }, audio: false });
+  } catch (err) {
+    return setHint(err.name === "NotAllowedError"
+      ? "Camera is blocked. Click the camera icon at the right end of Chrome's address bar, choose Allow, then try again."
+      : err.name === "NotFoundError" ? "No camera found on this computer." : "Couldn't start the camera: " + err.message, true);
+  }
+  const v = $("video");
+  v.srcObject = stream;
+  show("placeholder", false); show("shot", false); show("video", true);
+  show("camStart", false); show("camRetake", false); show("camSnap", false);
+  setHint("Starting camera…");
+  const ready = () => { show("camSnap", true); setHint("Camera is on. Click “Take photo” when you're ready."); };
+  if (v.videoWidth) ready(); else v.addEventListener("loadedmetadata", ready, { once: true });
+};
+
+$("camSnap").onclick = () => {
+  const v = $("video");
+  if (!v.videoWidth) return setHint("Camera is still starting — try again in a second.");
+  const w = Math.min(1280, v.videoWidth), h = Math.round(v.videoHeight * w / v.videoWidth);
+  const c = document.createElement("canvas"); c.width = w; c.height = h;
+  c.getContext("2d").drawImage(v, 0, 0, w, h);
+  c.toBlob((b) => {
+    photo = b;
+    $("shot").src = URL.createObjectURL(b);
+    stopCamera();
+    show("video", false); show("shot", true); show("camSnap", false); show("camRetake", true);
+    setHint("Got it ✓  You can retake it if you'd like.");
+  }, "image/jpeg", 0.82);
+};
+$("camRetake").onclick = () => { photo = null; $("camStart").onclick(); };
+window.addEventListener("pagehide", stopCamera);
+
+$("form").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  if (!photo) {
+    setHint("Please take today's photo with your laptop camera before submitting.", true);
+    $("frame").scrollIntoView({ behavior: "smooth", block: "center" });
+    return;
+  }
+  const name = $("name").value.trim();
+  const completed = all.filter(x => x.cb.checked).map(x => x.task);
+  const missed = all.filter(x => !x.cb.checked).map(x => x.task);
+  $("submit").disabled = true; $("submit").textContent = "Uploading photo…";
+  let error = null;
+  if (demo) {
+    await new Promise(r => setTimeout(r, 600));
+  } else {
+    const photo_path = `${dayISO}/${crypto.randomUUID()}.jpg`;
+    ({ error } = await db.storage.from("checkin-photos").upload(photo_path, photo, { contentType: "image/jpeg" }));
+    if (!error) {
+      $("submit").textContent = "Sending…";
+      ({ error } = await db.from("checkins").insert({ day: dayISO, name, completed, missed, notes: $("notes").value.trim() || null, photo_path }));
+    }
+  }
+  $("submit").disabled = false; $("submit").textContent = "Submit today's check-in";
+  if (error) return notice("Couldn't send — please try again. (" + error.message + ")", "err");
+  if (!demo) { localStorage.setItem("checkin-name", name); localStorage.setItem("checkin-last", dayISO); notice(""); }
+  const p = completed.length / all.length;
+  $("doneMoon").innerHTML = moonSVG(p, "moon", p === 1);
+  $("doneTitle").textContent = p === 1 ? "Full moon day! 🌕" : "Logged!";
+  $("doneText").textContent = `${completed.length} of ${all.length} done today. Nice work, Dr. ${name} 🩺`;
+  $("form").classList.add("hidden"); $("done").classList.remove("hidden");
+});
+$("again").addEventListener("click", (e) => {
+  e.preventDefault(); $("done").classList.add("hidden"); $("form").classList.remove("hidden");
+});
+</script>
+</body>
+</html>
