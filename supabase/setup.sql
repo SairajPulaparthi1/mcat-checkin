@@ -29,7 +29,10 @@ drop policy if exists "owner can review" on public.checkins;
 create policy "owner can review" on public.checkins
   for update to authenticated
   using ((auth.jwt() ->> 'email') = 'YOUR_EMAIL@gmail.com');
-revoke update on public.checkins from anon, authenticated;
+-- Table access (newer Supabase projects don't grant this automatically; the policies above still apply)
+revoke all on public.checkins from anon, authenticated;
+grant insert on public.checkins to anon, authenticated;
+grant select on public.checkins to authenticated;
 grant update (photo_accepted) on public.checkins to authenticated;
 
 -- Photo storage: private bucket. Anyone with the link can upload; only you can view.

@@ -1,8 +1,8 @@
 // Fill these in from Supabase → Project Settings → API.
 // The anon key is safe to publish: the database rules only let visitors ADD check-ins, never read them.
 window.APP_CONFIG = {
-  SUPABASE_URL: "https://YOUR-PROJECT.supabase.co",
-  SUPABASE_ANON_KEY: "YOUR-ANON-KEY",
+  SUPABASE_URL: "https://ifryqjnspcnixsnvgfxg.supabase.co",
+  SUPABASE_ANON_KEY: "sb_publishable_ItWhIw5t_Ro8J0UycgVIwg_N55gkqBH",
 };
 
 // The checklist. Edit freely — the page and the emails follow this list.
