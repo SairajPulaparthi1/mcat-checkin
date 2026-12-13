@@ -40,6 +40,7 @@
 </head>
 <body>
 <main>
+  <nav class="tabs"><a href="./">Check-in</a><a href="history.html" class="on" aria-current="page">Admin</a></nav>
   <div class="row">
     <div class="hero">
       <span id="heroMoon"></span>
@@ -52,9 +53,14 @@
   <div id="notice"></div>
 
   <div class="card hidden" id="login">
-    <label class="field" for="email">Your email</label>
-    <input type="email" id="email" required>
-    <button id="send">Email me a sign-in link</button>
+    <form id="loginForm">
+      <label class="field" for="email">Admin email</label>
+      <input type="email" id="email" required autocomplete="username">
+      <label class="field" for="password">Password</label>
+      <input type="password" id="password" required autocomplete="current-password">
+      <button type="submit" id="signin">Open admin</button>
+    </form>
+    <p class="progress"><a href="#" id="send">No password yet, or forgot it? Email me a link</a></p>
   </div>
 
   <div class="hidden" id="app">
@@ -74,6 +80,15 @@
       <p class="review" id="review"></p>
     </div>
     <div class="card entry" id="detail"><p class="meta">Tap a colored day to see what was done.</p></div>
+    <details class="card hidden" id="pwCard">
+      <summary>Set or change admin password</summary>
+      <form id="pwForm">
+        <label class="field" for="newPw">New password (at least 10 characters)</label>
+        <input type="password" id="newPw" minlength="10" required autocomplete="new-password">
+        <button type="submit" id="pwSave">Save password</button>
+        <p class="meta" id="pwMsg" role="status"></p>
+      </form>
+    </details>
   </div>
 </main>
 
@@ -112,9 +127,28 @@ if (demo) {
     accept: (id, yes) => db.from("checkins").update({ photo_accepted: yes }).eq("id", id),
   };
 
-  $("send").onclick = async () => {
+  $("email").value = localStorage.getItem("admin-email") || "";
+  $("loginForm").onsubmit = async (e) => {
+    e.preventDefault();
     const email = $("email").value.trim();
-    if (!email) return;
+    $("signin").disabled = true;
+    const { error } = await db.auth.signInWithPassword({ email, password: $("password").value });
+    $("signin").disabled = false;
+    if (error) return notice(esc(error.message), "err");
+    localStorage.setItem("admin-email", email);
+  };
+  $("pwForm").onsubmit = async (e) => {
+    e.preventDefault();
+    $("pwSave").disabled = true;
+    const { data, error } = await db.auth.updateUser({ password: $("newPw").value });
+    $("pwSave").disabled = false;
+    $("pwMsg").textContent = error ? "Couldn't save: " + error.message : "Saved. Use this password next time you open Admin.";
+    if (!error) { $("newPw").value = ""; localStorage.setItem("admin-email", data.user.email); }
+  };
+  $("send").onclick = async (e) => {
+    e.preventDefault();
+    const email = $("email").value.trim();
+    if (!email) return notice("Type your admin email first.", "warn");
     const { error } = await db.auth.signInWithOtp({ email, options: { emailRedirectTo: location.href.split("#")[0] } });
     notice(error ? esc(error.message) : "Check your inbox for the sign-in link.", error ? "err" : "warn");
   };
@@ -137,7 +171,7 @@ if (demo) {
 }
 
 async function load(db) {
-  if (!demo) $("out").classList.remove("hidden");
+  if (!demo) { $("out").classList.remove("hidden"); $("pwCard").classList.remove("hidden"); }
   const start = new Date(); start.setDate(start.getDate() - start.getDay() - 28); // 5 full weeks: Sunday 4 weeks ago → this Saturday
   const { data, error } = await db.from("checkins").select("*").gte("day", iso(start)).order("created_at");
   if (error) return notice(esc(error.message), "err");

@@ -80,7 +80,7 @@ main { position: relative; z-index: 1; max-width: 520px; margin: 0 auto; padding
 .item:has(input:checked) .task { color: var(--muted); text-decoration: line-through; text-decoration-color: rgba(243,237,215,.5); }
 
 label.field { display: block; font-weight: 600; margin: 14px 0 6px; }
-input[type=text], input[type=email], textarea { width: 100%; font: inherit; color: var(--ink); padding: 11px 12px;
+input[type=text], input[type=email], input[type=password], textarea { width: 100%; font: inherit; color: var(--ink); padding: 11px 12px;
   border: 1px solid var(--card-edge); border-radius: 10px; background: rgba(6, 10, 31, .55); }
 input::placeholder, textarea::placeholder { color: #6b74a0; }
 input:focus, textarea:focus { outline: none; border-color: var(--mint); box-shadow: 0 0 0 3px rgba(94, 234, 212, .18); }
@@ -114,3 +114,11 @@ button.ghost { background: transparent; color: var(--mint); border: 1px solid rg
 .hidden { display: none !important; }
 a { color: var(--mint); }
 code { color: var(--moon); }
+
+/* Check-in / Admin tabs */
+.tabs { display: flex; gap: 6px; margin-bottom: 20px; padding: 4px; border-radius: 12px;
+  background: var(--card); border: 1px solid var(--card-edge); }
+.tabs a { flex: 1; text-align: center; padding: 9px; border-radius: 9px; color: var(--muted); font-weight: 600; text-decoration: none; }
+.tabs a.on { background: rgba(94, 234, 212, .14); color: var(--mint); }
+.progress { text-align: center; font-size: 14px; }
+details summary { cursor: pointer; padding: 8px 0; color: var(--muted); }

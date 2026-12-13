@@ -40,7 +40,7 @@ You're the only one who sets anything up. The person only gets the link.
 **Once it's live:**
 1. Open the person's link yourself, on your phone if you can, and submit a test check-in. This is exactly what they'll do.
 2. You should get the email within a few seconds.
-3. Open `history.html`, sign in, and today should appear in green.
+3. Open `history.html`, sign in, and today should be lit up.
 4. To delete the test entry, go to Supabase **Table Editor → checkins** and delete the row.
 
 You can add `?demo` to either link (`.../daily-checkin/?demo` or `.../history.html?demo`) to see preview mode again. Nothing is saved in preview mode.
