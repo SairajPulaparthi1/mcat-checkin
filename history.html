@@ -105,6 +105,7 @@ if (demo) {
   const rows = [mk(0, 10, "Felt great today!"), mk(1, 7), mk(2, 10), mk(3, 4, "Slept in."), mk(6, 9), mk(9, 10), mk(10, 6)];
   load({ from: () => ({ select: () => ({ gte: () => ({ order: async () => ({ data: rows, error: null }) }) }) }) });
 } else {
+  const linkError = new URLSearchParams(location.hash.slice(1)).get("error_description"); // e.g. expired link
   const db = supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
   api = {
     photoUrl: async (path) => (await db.storage.from("checkin-photos").createSignedUrl(path, 3600)).data?.signedUrl,
@@ -119,8 +120,20 @@ if (demo) {
   };
   $("out").onclick = async () => { await db.auth.signOut(); location.reload(); };
 
-  db.auth.getSession().then(({ data }) => data.session ? load(db) : $("login").classList.remove("hidden"));
-  db.auth.onAuthStateChange((ev) => { if (ev === "SIGNED_IN") location.replace(location.pathname); });
+  // Fires on every page load and tab refocus, not just at sign-in: load records once, and never reload the page here.
+  let started = false;
+  db.auth.onAuthStateChange((_event, session) => {
+    if (started) return;
+    $("login").classList.toggle("hidden", !!session);
+    if (!session) return;
+    started = true;
+    notice("");
+    setTimeout(() => load(db), 0); // outside the callback, as supabase-js requires
+  });
+  if (linkError) {
+    notice("That sign-in link didn't work: " + esc(linkError) + ". Request a new one below.", "err");
+    history.replaceState(null, "", location.pathname);
+  }
 }
 
 async function load(db) {
