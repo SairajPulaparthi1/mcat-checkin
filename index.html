@@ -5,9 +5,9 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Daily Orbit · MCAT Prep</title>
 <meta name="theme-color" content="#060a1f">
-<link rel="stylesheet" href="style.css">
-<script src="config.js"></script>
-<script src="theme.js"></script>
+<link rel="stylesheet" href="style.css?v=2">
+<script src="config.js?v=2"></script>
+<script src="theme.js?v=2"></script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 </head>
 <body>
@@ -24,10 +24,15 @@
   <p class="date" id="date"></p>
   <div id="notice"></div>
 
-  <form id="form">
-    <div class="card" id="list"></div>
+  <nav class="forms" aria-label="Which check-in">
+    <a id="toMorning">☀️ Morning</a><a id="toNight">🌙 Night</a>
+  </nav>
+  <p class="hint" id="intro"></p>
 
-    <div class="card cam">
+  <form id="form" novalidate>
+    <div id="list"></div>
+
+    <div class="card cam" id="camCard">
       <div class="section" data-icon="📷">Today's photo · required</div>
       <p class="hint" id="camHint">Before you submit, take a photo with your laptop camera.</p>
       <div class="frame" id="frame">
@@ -42,10 +47,8 @@
 
     <div class="card">
       <label class="field" for="name">Your name</label>
-      <input type="text" id="name" maxlength="60" required autocomplete="name">
-      <label class="field" for="notes">Notes (optional)</label>
-      <textarea id="notes" maxlength="2000" placeholder="How did today go? What did you study?"></textarea>
-      <button type="submit" id="submit">Submit today's check-in</button>
+      <input type="text" id="name" maxlength="60" autocomplete="name">
+      <button type="submit" id="submit">Submit</button>
       <p class="phase" id="progress"></p>
     </div>
   </form>
@@ -63,43 +66,159 @@ const { SUPABASE_URL, SUPABASE_ANON_KEY } = window.APP_CONFIG;
 const configured = !SUPABASE_URL.includes("YOUR-PROJECT") && !SUPABASE_ANON_KEY.includes("YOUR-");
 const demo = !configured || new URLSearchParams(location.search).has("demo");
 const db = demo ? null : supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
-const today = new Date();
-const dayISO = today.toLocaleDateString("en-CA"); // YYYY-MM-DD in the person's local time
 const $ = (id) => document.getElementById(id);
+const el = (tag, props = {}, ...kids) => { const n = Object.assign(document.createElement(tag), props); n.append(...kids); return n; };
 
-$("date").textContent = today.toLocaleDateString(undefined, { weekday: "long", month: "long", day: "numeric", year: "numeric" });
+// Which form: the email links say so; otherwise go by the time of day.
+const params = new URLSearchParams(location.search);
+const now = new Date();
+const kind = ["morning", "night"].includes(params.get("form")) ? params.get("form")
+  : now.getHours() >= 5 && now.getHours() < 17 ? "morning" : "night";
+const day = new Date(now);
+if (kind === "night" && now.getHours() < 12) day.setDate(day.getDate() - 1); // a reflection sent after midnight belongs to the day before
+const dayISO = day.toLocaleDateString("en-CA"); // YYYY-MM-DD in the person's local time
+const store = demo ? "demo-" : "";
+const objectivesKey = `${store}objectives-${dayISO}`, sentKey = `${store}sent-${kind}-${dayISO}`;
+const saved = (k) => { try { return JSON.parse(localStorage.getItem(k)) || []; } catch { return []; } };
+
+for (const [id, f] of [["toMorning", "morning"], ["toNight", "night"]]) {
+  $(id).href = `?form=${f}${demo ? "&demo" : ""}`;
+  if (f === kind) { $(id).classList.add("on"); $(id).setAttribute("aria-current", "page"); }
+}
+$("date").textContent = day.toLocaleDateString(undefined, { weekday: "long", month: "long", day: "numeric", year: "numeric" });
+$("intro").textContent = kind === "morning"
+  ? "Answer as honestly as you can. If you're not sure of a time, your best guess is fine."
+  : (day < now ? "It's before noon, so this reflection is for yesterday. " : "Time to look back on the day. ") + "Be honest with yourself: “no” is a perfectly good answer.";
+$("camCard").classList.toggle("hidden", kind === "night");
+const submitLabel = kind === "morning" ? "Submit morning check-in" : "Submit night reflection";
+$("submit").textContent = submitLabel;
 $("name").value = localStorage.getItem("checkin-name") || "";
 
-function notice(text, kind) { $("notice").innerHTML = text ? `<div class="msg ${kind}">${text}</div>` : ""; }
-if (demo) notice('<b>Preview mode</b> — this is exactly what the person sees, but nothing is saved or emailed. <a href="history.html?demo">See the admin view →</a>', "warn");
-else if (localStorage.getItem("checkin-last") === dayISO) notice("You already checked in today — sending again adds an updated entry.", "warn");
+function notice(text, cls) { $("notice").innerHTML = text ? `<div class="msg ${cls}">${text}</div>` : ""; }
+if (demo) notice('<b>Preview mode</b>: this is exactly what the person sees, but nothing is saved or emailed. <a href="history.html?demo">See the admin view →</a>', "warn");
+else if (localStorage.getItem(sentKey)) notice("You already sent this one. Sending again replaces it with your new answers.", "warn");
 
-// Build checklist
-const all = [];
-for (const { section, items } of window.ROUTINE) {
-  const h = document.createElement("div");
-  h.className = "section"; h.textContent = section;
-  h.dataset.icon = { Morning: "☀️", Day: "🩺", Evening: "🌙" }[section] || "✦";
-  $("list").append(h);
-  for (const { time, task } of items) {
-    const row = document.createElement("label");
-    row.className = "item";
-    const cb = document.createElement("input");
-    cb.type = "checkbox"; cb.addEventListener("change", updateProgress);
-    const t = document.createElement("span"); t.className = "task"; t.textContent = task;
-    const tm = document.createElement("span"); tm.className = "time"; tm.textContent = time;
-    row.append(cb, t, tm);
-    $("list").append(row);
-    all.push({ task, cb });
+// ---- Questions ----
+// Each builder returns { node, read }. read() gives { value } when answered, or { why } when something is missing.
+function chips(name, options, onPick = () => {}) {
+  const node = el("div", { className: "chips" });
+  for (const o of options) {
+    const input = el("input", { type: "radio", name, value: o });
+    input.addEventListener("change", () => onPick(o));
+    node.append(el("label", { className: "chip" }, input, el("span", { textContent: o })));
   }
+  return { node, get: () => node.querySelector("input:checked")?.value };
 }
+const textInput = (label, placeholder = "", max = 200) => {
+  const i = el("input", { type: "text", maxLength: max, placeholder }); i.setAttribute("aria-label", label); return i;
+};
+const clock = (v) => { const [h, m] = v.split(":"); return `${h % 12 || 12}:${m} ${h < 12 ? "AM" : "PM"}`; };
+const raw = {}; // time answers as HH:MM, so one can be checked against another
+
+const builders = {
+  time(q) {
+    const input = el("input", { type: "time" }); input.setAttribute("aria-label", q.ask);
+    return { node: input, read() {
+      const v = raw[q.key] = input.value;
+      if (!v) return { why: "Enter a time, including AM or PM." };
+      if (v > new Date().toTimeString().slice(0, 5)) return { why: "That time hasn't happened yet today. Check AM or PM." };
+      if (q.notBefore && raw[q.notBefore] && v < raw[q.notBefore]) return { why: `That's before you woke up (${clock(raw[q.notBefore])}). Check both times.` };
+      return { value: clock(v) };
+    } };
+  },
+  yesno(q) {
+    const extra = q.detail && textInput(q.detail, q.detail);
+    if (extra) extra.className = "extra hidden";
+    const c = chips(q.key, ["Yes", "No"], (o) => { if (extra) { extra.classList.toggle("hidden", o !== "Yes"); if (o === "Yes") extra.focus(); } });
+    return { node: extra ? el("div", {}, c.node, extra) : c.node, read() {
+      const v = c.get();
+      if (!v) return { why: "Pick Yes or No." };
+      if (v === "Yes" && extra) return extra.value.trim() ? { value: "Yes: " + extra.value.trim() } : { why: q.detail };
+      return { value: v };
+    } };
+  },
+  choice(q) {
+    const extra = textInput("Where?", "Where?", 80); extra.className = "extra hidden";
+    const c = chips(q.key, [...q.options, ...(q.other ? [q.other] : [])], (o) => { extra.classList.toggle("hidden", o !== q.other); if (o === q.other) extra.focus(); });
+    return { node: el("div", {}, c.node, extra), read() {
+      const v = c.get();
+      if (!v) return { why: "Pick one." };
+      if (v === q.other) return extra.value.trim() ? { value: extra.value.trim() } : { why: "Type where you are." };
+      return { value: v };
+    } };
+  },
+  objectives(q) {
+    const rows = el("div"), more = el("button", { type: "button", className: "ghost small", textContent: "+ Add another" });
+    const add = (v = "") => {
+      const i = textInput(`Objective ${rows.children.length + 1}`, rows.children.length ? "" : q.placeholder, 150); i.value = v;
+      rows.append(el("div", { className: "obj" }, el("b", { textContent: rows.children.length + 1 }), i));
+      more.classList.toggle("hidden", rows.children.length >= 8);
+      return i;
+    };
+    const before = saved(objectivesKey);
+    for (let n = 0; n < Math.max(3, before.length); n++) add(before[n]);
+    more.onclick = () => add().focus();
+    return { node: el("div", {}, el("p", { className: "hint", textContent: q.hint }), rows, more), read() {
+      const list = [...rows.querySelectorAll("input")].map(i => i.value.trim()).filter(Boolean);
+      return list.length ? { value: list } : { why: "Write at least one objective for today." };
+    } };
+  },
+  review() { // this morning's objectives, remembered by this browser
+    const list = saved(objectivesKey), rows = el("div"), entries = [];
+    const add = (text) => {
+      const n = entries.length, what = text ? el("span", { className: "what", textContent: text }) : textInput(`Objective ${n + 1}`, "What was the objective?", 150);
+      what.classList.add("what");
+      const c = chips("review" + n, ["Yes", "No"]);
+      c.node.setAttribute("role", "radiogroup"); c.node.setAttribute("aria-label", "Completed: " + (text || `objective ${n + 1}`));
+      rows.append(el("div", { className: "obj rev" }, what, c.node));
+      entries.push({ text: () => text || what.value.trim(), done: c.get });
+    };
+    const node = el("div");
+    if (list.length) { list.forEach(add); node.append(rows); }
+    else {
+      const more = el("button", { type: "button", className: "ghost small", textContent: "+ Add another" });
+      more.onclick = () => { add(); more.classList.toggle("hidden", entries.length >= 8); };
+      add();
+      node.append(el("p", { className: "hint", textContent: "This browser doesn't have this morning's objectives. Write what you planned, or leave it blank if you didn't set any." }), rows, more);
+    }
+    return { node, read() {
+      const used = entries.filter(e => e.text() || e.done());
+      if (used.some(e => !e.text())) return { why: "Write what the objective was." };
+      if (used.some(e => !e.done())) return { why: "Pick Yes or No for each objective." };
+      return { value: used.map(e => ({ text: e.text(), done: e.done() === "Yes" })) };
+    } };
+  },
+  text(q) {
+    const t = el("textarea", { maxLength: 2000, placeholder: q.placeholder || "" }); t.setAttribute("aria-label", q.ask);
+    return { node: t, read: () => t.value.trim() ? { value: t.value.trim() } : { why: "Write at least a sentence." } };
+  },
+};
+
+const questions = [];
+for (const { section, icon, questions: qs } of window.FORMS[kind]) {
+  const title = el("div", { className: "section", textContent: section }); title.dataset.icon = icon;
+  const card = el("div", { className: "card" }, title);
+  for (const q of qs) {
+    const { node, read } = builders[q.type](q);
+    const why = el("p", { className: "why hidden" }); why.setAttribute("role", "alert");
+    const box = el("fieldset", { className: "q" }, el("legend", { textContent: q.ask }), node, why);
+    card.append(box);
+    questions.push({ q, box, why, read });
+  }
+  $("list").append(card);
+}
+const complain = (x, text) => { x.why.textContent = text || ""; x.why.classList.toggle("hidden", !text); };
 function updateProgress() {
-  const n = all.filter(x => x.cb.checked).length;
-  $("progress").innerHTML = moonSVG(n / all.length) + `<span>${n} of ${all.length} done · ${phaseName(n / all.length)}</span>`;
+  let n = 0;
+  for (const x of questions) { const r = x.read(); if (!r.why) { n++; complain(x); } }
+  const p = n / questions.length;
+  $("progress").innerHTML = moonSVG(p) + `<span>${n} of ${questions.length} answered · ${phaseName(p)}</span>`;
 }
 function phaseName(p) {
   return p === 0 ? "New moon" : p < .35 ? "Waxing crescent" : p < .65 ? "First quarter" : p < 1 ? "Waxing gibbous" : "Full moon 🌕";
 }
+$("list").addEventListener("input", updateProgress);
+$("list").addEventListener("change", updateProgress);
 $("heroMoon").innerHTML = moonSVG(1, "moon", true);
 $("ecg").innerHTML = ecgSVG();
 updateProgress();
@@ -147,37 +266,56 @@ window.addEventListener("pagehide", stopCamera);
 
 $("form").addEventListener("submit", async (e) => {
   e.preventDefault();
-  if (!photo) {
+  const results = questions.map(({ q, box, read }) => { const { value, why } = read(); return { q, box, value, problem: why }; });
+  results.forEach((r, i) => complain(questions[i], r.problem));
+  const first = results.find(r => r.problem);
+  if (first) { first.box.scrollIntoView({ behavior: "smooth", block: "center" }); return; }
+  if (kind === "morning" && !photo) {
     setHint("Please take today's photo with your laptop camera before submitting.", true);
     $("frame").scrollIntoView({ behavior: "smooth", block: "center" });
     return;
   }
   const name = $("name").value.trim();
-  const completed = all.filter(x => x.cb.checked).map(x => x.task);
-  const missed = all.filter(x => !x.cb.checked).map(x => x.task);
-  $("submit").disabled = true; $("submit").textContent = "Uploading photo…";
+  if (!name) { notice("Please type your name at the bottom before submitting.", "err"); $("name").focus(); return; }
+
+  const review = results.find(x => x.q.type === "review")?.value || [];
+  const row = {
+    kind, day: dayISO, name,
+    completed: review.filter(o => o.done).map(o => o.text),
+    missed: review.filter(o => !o.done).map(o => o.text),
+    answers: results.filter(x => x.q.type !== "review").map(x => ({ key: x.q.key, label: x.q.label, value: x.value })),
+  };
+  $("submit").disabled = true; $("submit").textContent = "Sending…";
   let error = null;
   if (demo) {
-    await new Promise(r => setTimeout(r, 600));
+    await new Promise(r => setTimeout(r, 400));
   } else {
-    const photo_path = `${dayISO}/${crypto.randomUUID()}.jpg`;
-    ({ error } = await db.storage.from("checkin-photos").upload(photo_path, photo, { contentType: "image/jpeg" }));
-    if (!error) {
-      $("submit").textContent = "Sending…";
-      ({ error } = await db.from("checkins").insert({ day: dayISO, name, completed, missed, notes: $("notes").value.trim() || null, photo_path }));
+    if (kind === "morning") {
+      row.photo_path = `${dayISO}/${crypto.randomUUID()}.jpg`;
+      ({ error } = await db.storage.from("checkin-photos").upload(row.photo_path, photo, { contentType: "image/jpeg" }));
     }
+    if (!error) ({ error } = await db.from("checkins").insert(row));
   }
-  $("submit").disabled = false; $("submit").textContent = "Submit today's check-in";
-  if (error) return notice("Couldn't send — please try again. (" + error.message + ")", "err");
-  if (!demo) { localStorage.setItem("checkin-name", name); localStorage.setItem("checkin-last", dayISO); notice(""); }
-  const p = completed.length / all.length;
+  $("submit").disabled = false; $("submit").textContent = submitLabel;
+  if (error) { notice("", ""); $("progress").textContent = "Couldn't send. Please try again. (" + error.message + ")"; return; }
+
+  const objectives = results.find(x => x.q.type === "objectives")?.value;
+  if (objectives) localStorage.setItem(objectivesKey, JSON.stringify(objectives)); // tonight's form asks about these
+  localStorage.setItem(sentKey, "1");
+  if (!demo) { localStorage.setItem("checkin-name", name); notice(""); }
+
+  const total = review.length, done = row.completed.length;
+  const p = kind === "morning" ? .5 : total ? done / total : 1;
   $("doneMoon").innerHTML = moonSVG(p, "moon", p === 1);
-  $("doneTitle").textContent = p === 1 ? "Full moon day! 🌕" : "Logged!";
-  $("doneText").textContent = `${completed.length} of ${all.length} done today. Nice work, Dr. ${name} 🩺`;
-  $("form").classList.add("hidden"); $("done").classList.remove("hidden");
+  $("doneTitle").textContent = kind === "morning" ? "You're set for today!" : total && done === total ? "Full moon day! 🌕" : "Logged!";
+  $("doneText").textContent = kind === "morning"
+    ? `${objectives.length} objective${objectives.length > 1 ? "s" : ""} in orbit. Tonight's reflection will ask how they went. Good luck, Dr. ${name} 🩺`
+    : `${total ? `${done} of ${total} objectives done. ` : ""}Thanks for being honest. Sleep well, Dr. ${name} 🌙`;
+  $("form").classList.add("hidden"); $("intro").classList.add("hidden"); $("done").classList.remove("hidden");
+  scrollTo({ top: 0 });
 });
 $("again").addEventListener("click", (e) => {
-  e.preventDefault(); $("done").classList.add("hidden"); $("form").classList.remove("hidden");
+  e.preventDefault(); $("done").classList.add("hidden"); $("form").classList.remove("hidden"); $("intro").classList.remove("hidden");
 });
 </script>
 </body>

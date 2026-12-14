@@ -1,4 +1,4 @@
--- Daily check-in app: run this whole file once in Supabase → SQL Editor.
+-- Daily check-in app: run this whole file once in Supabase -> SQL Editor.
 -- BEFORE running, replace YOUR_EMAIL@gmail.com below (4 places) with your own email.
 -- Safe to run again after changes: it only adds what's missing.
 
@@ -16,13 +16,19 @@ create table if not exists public.checkins (
 );
 alter table public.checkins add column if not exists photo_path text;               -- webcam photo in storage
 alter table public.checkins add column if not exists photo_accepted boolean not null default false;
+-- Which form it came from, and its answers: [{"key","label","value"}, ...] in the order asked.
+-- 'checklist' is the original tick-list. For night rows, completed/missed hold the day's objectives.
+alter table public.checkins add column if not exists kind text not null default 'checklist'
+  check (kind in ('checklist', 'morning', 'night'));
+alter table public.checkins add column if not exists answers jsonb not null default '[]'
+  check (jsonb_typeof(answers) = 'array' and char_length(answers::text) <= 20000);
 
 -- 2. Security: anyone with the link can submit, only you can read
 alter table public.checkins enable row level security;
 
 drop policy if exists "anyone can submit" on public.checkins;
 create policy "anyone can submit" on public.checkins
-  for insert to anon, authenticated with check (photo_path is not null);  -- photo is required
+  for insert to anon, authenticated with check (kind = 'night' or photo_path is not null);  -- photo required except at night
 
 -- You can mark photos accepted (and change nothing else)
 drop policy if exists "owner can review" on public.checkins;
@@ -65,29 +71,64 @@ declare
   api_key text;
   done_n  int := coalesce(array_length(new.completed, 1), 0);
   total_n int := done_n + coalesce(array_length(new.missed, 1), 0);
+  who     text := esc(new.name);
+  heading text;
+  subject text;
+  body    text := '';
   html    text;
 begin
   select decrypted_secret into api_key from vault.decrypted_secrets where name = 'resend_api_key';
   if api_key is null then return new; end if;
 
-  html := format(
+  if new.kind = 'morning' then
+    heading := 'Dr. ' || who || '''s morning check-in';
+    subject := chr(127774) || ' ' || new.name || ': morning check-in';
+  elsif new.kind = 'night' then
+    heading := 'Dr. ' || who || '''s night reflection';
+    subject := case when total_n > 0 and done_n = total_n then chr(127765) else chr(127769) end || ' ' || new.name || ': '
+      || case when total_n > 0 then format('%s/%s objectives done', done_n, total_n) else 'night reflection' end;
+  else
+    heading := 'Dr. ' || who || ' checked in';
+    subject := format('%s %s: %s/%s done', case when done_n = total_n then chr(127765) else chr(127769) end, new.name, done_n, total_n);
+  end if;
+  subject := subject || ' (' || to_char(new.day, 'Mon DD') || ')';
+
+  if new.kind = 'night' and total_n = 0 then
+    body := '<p style="color:#eef0fb">No objectives were recorded for today.</p>';
+  elsif new.kind <> 'morning' then
+    body := format(
+      '<p style="font-size:18px;color:#eef0fb"><b style="color:#f3edd7">%s of %s</b> %s done</p>'
+      '<h3 style="color:#f3edd7">&#127765; Done</h3><ul style="color:#eef0fb">%s</ul>'
+      '<h3 style="color:#fb7185">&#127761; Not done</h3><ul style="color:#eef0fb">%s</ul>',
+      done_n, total_n, case when new.kind = 'night' then 'objectives' else 'tasks' end,
+      coalesce((select string_agg('<li>' || esc(x) || '</li>', '') from unnest(new.completed) x), '<li>&mdash;</li>'),
+      coalesce((select string_agg('<li>' || esc(x) || '</li>', '') from unnest(new.missed) x), '<li>&mdash;</li>'));
+  end if;
+
+  -- One block per answer; a list (the objectives) becomes bullets
+  body := body || coalesce((
+    select string_agg(
+      '<p style="margin:12px 0 0;color:#9aa3c7;font-size:13px">' || esc(a ->> 'label') || '</p>' ||
+      case when jsonb_typeof(a -> 'value') = 'array'
+        then '<ul style="margin:4px 0;color:#eef0fb">' ||
+             coalesce((select string_agg('<li>' || esc(v) || '</li>', '') from jsonb_array_elements_text(a -> 'value') v), '') || '</ul>'
+        else '<p style="margin:2px 0;color:#eef0fb;font-size:16px">' || replace(esc(a ->> 'value'), chr(10), '<br>') || '</p>'
+      end, '' order by n)
+    from jsonb_array_elements(new.answers) with ordinality as t(a, n)), '');
+
+  if new.notes is not null then
+    body := body || '<h3 style="color:#5eead4">Notes</h3><p style="color:#eef0fb">' || esc(new.notes) || '</p>';
+  end if;
+  if new.photo_path is not null then
+    body := body || '<p style="color:#9aa3c7;margin-top:18px">&#128247; Photo saved &mdash; review it in your Mission Log.</p>';
+  end if;
+
+  html :=
     '<div style="font-family:-apple-system,Segoe UI,sans-serif;max-width:520px;background:#0b1030;color:#eef0fb;'
     'padding:24px;border-radius:16px;background-image:linear-gradient(180deg,#060a1f,#141a3d)">'
     '<div style="color:#5eead4;font-size:12px;font-weight:700;letter-spacing:.1em">&#127769; DAILY ORBIT &middot; MCAT PREP &#129658;</div>'
-    '<h2 style="margin:6px 0 2px;color:#f3edd7">Dr. %s checked in</h2>'
-    '<p style="color:#9aa3c7;margin:0 0 16px">%s</p>'
-    '<p style="font-size:18px;color:#eef0fb"><b style="color:#f3edd7">%s of %s</b> tasks done</p>'
-    '<h3 style="color:#f3edd7">&#127765; Done</h3><ul style="color:#eef0fb">%s</ul>'
-    '<h3 style="color:#fb7185">&#127761; Not done</h3><ul style="color:#eef0fb">%s</ul>'
-    '<h3 style="color:#5eead4">Notes</h3><p style="color:#eef0fb">%s</p>'
-    '<p style="color:#9aa3c7;margin-top:18px">&#128247; Photo saved &mdash; review it in your Mission Log.</p></div>',
-    esc(new.name),
-    to_char(new.day, 'FMDay, FMMonth FMDD, YYYY'),
-    done_n, total_n,
-    coalesce((select string_agg('<li>' || esc(x) || '</li>', '') from unnest(new.completed) x), '<li>&mdash;</li>'),
-    coalesce((select string_agg('<li>' || esc(x) || '</li>', '') from unnest(new.missed) x), '<li>&mdash;</li>'),
-    coalesce(nullif(esc(new.notes), ''), '&mdash;')
-  );
+    '<h2 style="margin:6px 0 2px;color:#f3edd7">' || heading || '</h2>'
+    '<p style="color:#9aa3c7;margin:0 0 16px">' || to_char(new.day, 'FMDay, FMMonth FMDD, YYYY') || '</p>' || body || '</div>';
 
   perform net.http_post(
     url     := 'https://api.resend.com/emails',
@@ -96,8 +137,7 @@ begin
     body    := jsonb_build_object(
       'from',    'Daily Orbit <onboarding@resend.dev>',
       'to',      jsonb_build_array('YOUR_EMAIL@gmail.com'),
-      'subject', format('%s %s: %s/%s done (%s)', case when done_n = total_n then chr(127765) else chr(127769) end,
-                        new.name, done_n, total_n, to_char(new.day, 'Mon DD')),
+      'subject', subject,
       'html',    html)
   );
   return new;

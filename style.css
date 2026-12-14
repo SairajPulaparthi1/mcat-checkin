@@ -80,7 +80,7 @@ main { position: relative; z-index: 1; max-width: 520px; margin: 0 auto; padding
 .item:has(input:checked) .task { color: var(--muted); text-decoration: line-through; text-decoration-color: rgba(243,237,215,.5); }
 
 label.field { display: block; font-weight: 600; margin: 14px 0 6px; }
-input[type=text], input[type=email], input[type=password], textarea { width: 100%; font: inherit; color: var(--ink); padding: 11px 12px;
+input[type=text], input[type=email], input[type=password], input[type=time], textarea { width: 100%; font: inherit; color: var(--ink); padding: 11px 12px;
   border: 1px solid var(--card-edge); border-radius: 10px; background: rgba(6, 10, 31, .55); }
 input::placeholder, textarea::placeholder { color: #6b74a0; }
 input:focus, textarea:focus { outline: none; border-color: var(--mint); box-shadow: 0 0 0 3px rgba(94, 234, 212, .18); }
@@ -122,3 +122,29 @@ code { color: var(--moon); }
 .tabs a.on { background: rgba(94, 234, 212, .14); color: var(--mint); }
 .progress { text-align: center; font-size: 14px; }
 details summary { cursor: pointer; padding: 8px 0; color: var(--muted); }
+
+/* Morning / Night questions */
+.forms { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-bottom: 16px; }
+.forms a { padding: 12px; border-radius: 14px; text-align: center; text-decoration: none; font-weight: 600; color: var(--muted);
+  border: 1px solid var(--card-edge); background: var(--card); }
+.forms a.on { color: var(--moon); border-color: var(--moon); box-shadow: 0 0 14px rgba(243, 237, 215, .18); }
+.q { border: 0; margin: 0; padding: 14px 0; border-top: 1px solid var(--line); min-width: 0; }
+.section + .q { border-top: 0; }
+.q legend { float: left; width: 100%; padding: 0; margin-bottom: 8px; font-weight: 600; }
+.q legend + * { clear: both; }
+.q input[type=time] { max-width: 180px; color-scheme: dark; font-size: 18px; }
+.q .why { color: #fecdd3; font-size: 14px; margin: 8px 0 0; }
+.chips { display: flex; flex-wrap: wrap; gap: 8px; }
+.chip { position: relative; }
+.chip input { position: absolute; opacity: 0; inset: 0; width: 100%; height: 100%; margin: 0; cursor: pointer; }
+.chip span { display: block; padding: 9px 18px; border-radius: 999px; border: 1px solid rgba(154, 163, 199, .45); }
+.chip input:hover + span { border-color: var(--mint); }
+.chip input:checked + span { color: #1b1a2e; font-weight: 700; border-color: var(--moon);
+  background: radial-gradient(circle at 25% 25%, #fffdf3, var(--moon) 60%, #d9cfa9); box-shadow: 0 0 12px var(--moon-glow); }
+.chip input:focus-visible + span { outline: 2px solid var(--mint); outline-offset: 3px; }
+.q .extra { margin-top: 10px; }
+.obj { display: flex; align-items: center; gap: 10px; margin-top: 8px; }
+.obj b { color: var(--mint); min-width: 14px; }
+.obj.rev { flex-wrap: wrap; padding: 6px 0; }
+.obj.rev > .what { flex: 1 1 200px; min-width: 0; overflow-wrap: anywhere; }
+button.small { width: auto; padding: 8px 14px; font-size: 14px; }

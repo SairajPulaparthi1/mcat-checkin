@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Mission Log · MCAT Prep</title>
 <meta name="theme-color" content="#060a1f">
-<link rel="stylesheet" href="style.css">
+<link rel="stylesheet" href="style.css?v=2">
 <style>
   .grid { display: grid; grid-template-columns: repeat(7, 1fr); gap: 6px; margin: 10px 0 6px; }
   .dow { font-size: 12px; color: var(--muted); text-align: center; }
@@ -30,12 +30,15 @@
   .stat span { font-size: 13px; color: var(--muted); }
   .entry h3 { margin: 14px 0 2px; }
   .entry .meta { color: var(--muted); font-size: 14px; }
+  .entry-part + .entry-part { border-top: 1px solid var(--line); margin-top: 18px; padding-top: 6px; }
+  .qa { margin: 8px 0; display: grid; grid-template-columns: minmax(110px, 38%) 1fr; gap: 6px 14px; }
+  .qa dt { color: var(--muted); } .qa dd { margin: 0; overflow-wrap: anywhere; white-space: pre-line; } .qa dd ul { margin: 0; white-space: normal; }
   .entry ul { margin: 6px 0; padding-left: 20px; }
   .row { display: flex; justify-content: space-between; align-items: center; }
   .link { background: none; color: var(--accent); width: auto; padding: 0; margin: 0; font-weight: 500; }
 </style>
-<script src="config.js"></script>
-<script src="theme.js"></script>
+<script src="config.js?v=2"></script>
+<script src="theme.js?v=2"></script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 </head>
 <body>
@@ -67,19 +70,19 @@
     <div class="stats">
       <div class="stat"><b id="sDays">–</b><span>days checked in</span></div>
       <div class="stat"><b id="sStreak">–</b><span>day streak</span></div>
-      <div class="stat"><b id="sAvg">–</b><span>avg. tasks done</span></div>
+      <div class="stat"><b id="sAvg">–</b><span>objectives done</span></div>
     </div>
     <div class="card">
       <div class="grid" id="grid"></div>
       <div class="legend">
         <span><i class="sw" style="background:var(--bad);border-radius:50%"></i>No check-in</span>
-        <span><i class="sw" style="background:#7c86b8;border-radius:50%"></i>Some</span>
-        <span><i class="sw" style="background:#c9d1f0;border-radius:50%"></i>Most</span>
-        <span><i class="sw" style="background:var(--moon);border-radius:50%;box-shadow:0 0 6px var(--moon-glow)"></i>Full moon</span>
+        <span><i class="sw" style="background:#7c86b8;border-radius:50%"></i>A little</span>
+        <span><i class="sw" style="background:#c9d1f0;border-radius:50%"></i>Half or more</span>
+        <span><i class="sw" style="background:var(--moon);border-radius:50%;box-shadow:0 0 6px var(--moon-glow)"></i>Both check-ins</span>
       </div>
       <p class="review" id="review"></p>
     </div>
-    <div class="card entry" id="detail"><p class="meta">Tap a colored day to see what was done.</p></div>
+    <div class="card entry" id="detail"><p class="meta">Tap a colored day to see the morning and night answers.</p></div>
     <details class="card hidden" id="pwCard">
       <summary>Set or change admin password</summary>
       <form id="pwForm">
@@ -113,11 +116,16 @@ if (demo) {
   const accepted = {};
   api = { photoUrl: async (p) => sample(p.length * 37 % 360), accept: async (id, yes) => { accepted[id] = yes; return {}; } };
   notice('<b>Preview mode</b> — sample data, not real check-ins.' + (configured ? "" : " Connect Supabase in <code>config.js</code> to see real ones."), "warn");
-  const all = window.ROUTINE.flatMap(s => s.items.map(i => i.task));
-  const mk = (off, n, notes) => { const d = new Date(); d.setDate(d.getDate() - off); d.setHours(9, 12);
-    return { id: off, day: iso(d), created_at: d.toISOString(), name: "Alex", completed: all.slice(0, n), missed: all.slice(n), notes,
-             photo_path: `demo/${"x".repeat(off + 3)}.jpg`, photo_accepted: off > 3 }; };
-  const rows = [mk(0, 10, "Felt great today!"), mk(1, 7), mk(2, 10), mk(3, 4, "Slept in."), mk(6, 9), mk(9, 10), mk(10, 6)];
+  const at = (off, hour) => { const d = new Date(); d.setDate(d.getDate() - off); d.setHours(hour, 12); return d; };
+  const goals = ["Finish 40 CARS questions", "Review amino acids", "One physics chapter"];
+  let id = 0;
+  const base = (off, hour, kind) => ({ id: ++id, kind, day: iso(at(off, 12)), created_at: at(off, hour).toISOString(), name: "Alex", completed: [], missed: [], answers: [], notes: null, photo_path: null, photo_accepted: false });
+  const ans = (kind, values) => window.FORMS[kind].flatMap(s => s.questions).filter(q => q.type !== "review").map((q, i) => ({ key: q.key, label: q.label, value: values[i] }));
+  const morning = (off) => ({ ...base(off, 8, "morning"), photo_path: `demo/${"x".repeat(off + 3)}.jpg`, photo_accepted: off > 3,
+    answers: ans("morning", ["7:05 AM", "7:20 AM", "Yes", "Yes", off % 2 ? "No" : "Yes", off % 2 ? "Starbucks" : "Library", "Yes", goals]) });
+  const night = (off, n) => ({ ...base(off, 22, "night"), completed: goals.slice(0, n), missed: goals.slice(n),
+    answers: ans("night", ["Yes", "Yes: 30 minute walk", "No", "Good focus in the morning, slower after lunch."]) });
+  const rows = [night(9, 3), morning(9), morning(6), morning(3), night(3, 1), morning(2), night(2, 3), morning(1), night(1, 2), morning(0)];
   load({ from: () => ({ select: () => ({ gte: () => ({ order: async () => ({ data: rows, error: null }) }) }) }) });
 } else {
   const linkError = new URLSearchParams(location.hash.slice(1)).get("error_description"); // e.g. expired link
@@ -177,8 +185,8 @@ async function load(db) {
   if (error) return notice(esc(error.message), "err");
   if (!data.length && !demo) notice("No check-ins yet — or you're signed in with an email that isn't the owner email in setup.sql.", "warn");
 
-  const byDay = {}; // latest submission per day wins
-  for (const r of data) byDay[r.day] = r;
+  const byDay = {}; // per day: the latest submission of each kind { morning, night, checklist }
+  for (const r of data) (byDay[r.day] ??= {})[r.kind || "checklist"] = r;
   $("app").classList.remove("hidden");
 
   for (const d of ["S", "M", "T", "W", "T", "F", "S"]) $("grid").insertAdjacentHTML("beforeend", `<div class="dow">${d}</div>`);
@@ -191,12 +199,12 @@ async function load(db) {
     if (key > todayISO) cell.classList.add("future");
     if (key === todayISO) cell.classList.add("today");
     if (r) {
-      const total = r.completed.length + r.missed.length, pct = total ? r.completed.length / total : 0;
+      const pct = dayScore(r);
       cell.classList.add("has");
       cell.style.background = pct === 1 ? "radial-gradient(circle at 35% 35%, #fffdf3, var(--moon) 60%, #d9cfa9)" : pct >= 0.5 ? "#c9d1f0" : "#7c86b8";
       if (pct === 1) cell.classList.add("full");
-      if (r.photo_path && !r.photo_accepted) cell.classList.add("pending");
-      cell.title = `${r.completed.length}/${total} done`;
+      if (parts(r).some(needsReview)) cell.classList.add("pending");
+      cell.title = parts(r).map(x => KINDS[x.kind || "checklist"]).join(" + ");
       cell.onclick = () => { document.querySelectorAll(".day.sel").forEach(x => x.classList.remove("sel")); cell.classList.add("sel"); show(r, cell); };
     }
     $("grid").append(cell);
@@ -204,53 +212,72 @@ async function load(db) {
 
   const days = Object.values(byDay);
   $("sDays").textContent = days.length;
-  $("sAvg").textContent = days.length
-    ? Math.round(100 * days.reduce((a, r) => a + r.completed.length / Math.max(1, r.completed.length + r.missed.length), 0) / days.length) + "%"
-    : "–";
+  const nights = days.map(r => r.night).filter(Boolean);
+  const done = nights.reduce((n, r) => n + r.completed.length, 0), set = done + nights.reduce((n, r) => n + r.missed.length, 0);
+  $("sAvg").textContent = set ? Math.round(100 * done / set) + "%" : "–";
   let streak = 0; const d = new Date();
   if (!byDay[iso(d)]) d.setDate(d.getDate() - 1); // today not in yet doesn't break the streak
   while (byDay[iso(d)]) { streak++; d.setDate(d.getDate() - 1); }
   $("sStreak").textContent = streak;
-  const toReview = days.filter(r => r.photo_path && !r.photo_accepted).length;
-  $("review").textContent = toReview ? `📷 ${toReview} photo${toReview > 1 ? "s" : ""} to review — tap a day with a teal dot.` : "📷 All photos reviewed.";
+  reviewCount();
 
   if (byDay[todayISO]) show(byDay[todayISO], document.querySelector(".day.today"));
 }
 
-function renderAccept(r, cell) {
-  const b = $("acceptBtn");
-  b.textContent = r.photo_accepted ? "✓ Accepted — undo" : "Accept photo";
-  b.classList.toggle("ghost", r.photo_accepted);
+const KINDS = { morning: "☀️ Morning check-in", night: "🌙 Night reflection", checklist: "Checklist" };
+const parts = (r) => ["morning", "checklist", "night"].map(k => r[k]).filter(Boolean);
+const needsReview = (x) => x.photo_path && !x.photo_accepted;
+// How full the day's moon is: morning and night count half each; older checklist days use the share of tasks done.
+function dayScore(r) {
+  const c = r.checklist, old = c ? c.completed.length / Math.max(1, c.completed.length + c.missed.length) : 0;
+  return Math.max(old, (r.morning ? .5 : 0) + (r.night ? .5 : 0));
+}
+function reviewCount() {
+  const n = document.querySelectorAll(".day.pending").length;
+  $("review").textContent = n ? `📷 ${n} day${n > 1 ? "s" : ""} with a photo to review. Tap a day with a teal dot.` : "📷 All photos reviewed.";
+}
+
+function renderAccept(b, x, r, cell) {
+  b.textContent = x.photo_accepted ? "✓ Accepted (undo)" : "Accept photo";
+  b.classList.toggle("ghost", x.photo_accepted);
   b.onclick = async () => {
     b.disabled = true;
-    const { error } = await api.accept(r.id, !r.photo_accepted);
+    const { error } = await api.accept(x.id, !x.photo_accepted);
     b.disabled = false;
     if (error) return notice("Couldn't save: " + esc(error.message), "err");
-    r.photo_accepted = !r.photo_accepted;
-    cell?.classList.toggle("pending", !r.photo_accepted);
-    renderAccept(r, cell);
-    const left = document.querySelectorAll(".day.pending").length;
-    $("review").textContent = left ? `📷 ${left} photo${left > 1 ? "s" : ""} to review — tap a day with a teal dot.` : "📷 All photos reviewed.";
+    x.photo_accepted = !x.photo_accepted;
+    cell?.classList.toggle("pending", parts(r).some(needsReview));
+    renderAccept(b, x, r, cell);
+    reviewCount();
   };
 }
 
-async function show(r, cell) {
-  const when = new Date(r.day + "T12:00").toLocaleDateString(undefined, { weekday: "long", month: "long", day: "numeric" });
-  const sent = new Date(r.created_at).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
+function show(r, cell) {
+  const list = parts(r);
+  const when = new Date(list[0].day + "T12:00").toLocaleDateString(undefined, { weekday: "long", month: "long", day: "numeric" });
   const li = (a) => a.length ? a.map(x => `<li>${esc(x)}</li>`).join("") : "<li>—</li>";
-  $("detail").innerHTML = `
-    <h3>${esc(when)}</h3>
-    <p class="meta">${esc(r.name)} · sent ${sent} · ${r.completed.length} of ${r.completed.length + r.missed.length} done</p>
-    ${r.photo_path ? `<div class="photo"><img id="photoImg" alt="Check-in photo"></div><button id="acceptBtn"></button>`
-                   : `<p class="meta">No photo with this check-in.</p>`}
-    <p><b style="color:var(--moon)">🌕 Done</b></p><ul>${li(r.completed)}</ul>
-    <p><b style="color:var(--pulse)">🌑 Not done</b></p><ul>${li(r.missed)}</ul>
-    ${r.notes ? `<p><b>Notes</b></p><p>${esc(r.notes)}</p>` : ""}`;
-  if (r.photo_path) {
-    renderAccept(r, cell);
-    const url = await api.photoUrl(r.photo_path);
-    if (url && $("photoImg")) $("photoImg").src = url;
+  $("detail").innerHTML = `<h3>${esc(when)}</h3>`;
+  for (const x of list) {
+    const kind = x.kind || "checklist", total = x.completed.length + x.missed.length;
+    const sent = new Date(x.created_at).toLocaleString([], { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" });
+    const part = document.createElement("div");
+    part.className = "entry-part";
+    part.innerHTML = `
+      <h3>${KINDS[kind]}</h3>
+      <p class="meta">${esc(x.name)} · sent ${esc(sent)}${total ? ` · ${x.completed.length} of ${total} ${kind === "night" ? "objectives" : "tasks"} done` : ""}</p>
+      ${x.photo_path ? `<div class="photo"><img alt="Check-in photo"></div><button class="accept"></button>` : ""}
+      ${total ? `<p><b style="color:var(--moon)">🌕 Done</b></p><ul>${li(x.completed)}</ul><p><b style="color:var(--pulse)">🌑 Not done</b></p><ul>${li(x.missed)}</ul>`
+              : kind === "night" ? `<p class="meta">No objectives were recorded that night.</p>` : ""}
+      ${x.answers?.length ? `<dl class="qa">${x.answers.map(a => `<dt>${esc(a?.label)}</dt><dd>${Array.isArray(a?.value) ? `<ul>${li(a.value)}</ul>` : esc(a?.value)}</dd>`).join("")}</dl>` : ""}
+      ${x.notes ? `<p><b>Notes</b></p><p>${esc(x.notes)}</p>` : ""}`;
+    $("detail").append(part);
+    if (x.photo_path) {
+      renderAccept(part.querySelector(".accept"), x, r, cell);
+      api.photoUrl(x.photo_path).then(url => { if (url) part.querySelector("img").src = url; });
+    }
   }
+  const missing = !r.checklist && (!r.morning ? "No morning check-in for this day." : !r.night ? "No night reflection yet for this day." : "");
+  if (missing) $("detail").insertAdjacentHTML("beforeend", `<p class="meta">${missing}</p>`);
 }
 </script>
 </body>
