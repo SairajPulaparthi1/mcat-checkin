@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Mission Log · MCAT Prep</title>
 <meta name="theme-color" content="#060a1f">
-<link rel="stylesheet" href="style.css?v=2">
+<link rel="stylesheet" href="style.css?v=3">
 <style>
   .grid { display: grid; grid-template-columns: repeat(7, 1fr); gap: 6px; margin: 10px 0 6px; }
   .dow { font-size: 12px; color: var(--muted); text-align: center; }
@@ -37,8 +37,8 @@
   .row { display: flex; justify-content: space-between; align-items: center; }
   .link { background: none; color: var(--accent); width: auto; padding: 0; margin: 0; font-weight: 500; }
 </style>
-<script src="config.js?v=2"></script>
-<script src="theme.js?v=2"></script>
+<script src="config.js?v=3"></script>
+<script src="theme.js?v=3"></script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 </head>
 <body>
@@ -183,7 +183,7 @@ async function load(db) {
   const start = new Date(); start.setDate(start.getDate() - start.getDay() - 28); // 5 full weeks: Sunday 4 weeks ago → this Saturday
   const { data, error } = await db.from("checkins").select("*").gte("day", iso(start)).order("created_at");
   if (error) return notice(esc(error.message), "err");
-  if (!data.length && !demo) notice("No check-ins yet — or you're signed in with an email that isn't the owner email in setup.sql.", "warn");
+  if (!data.length && !demo) notice("No check-ins yet — or this email isn't on the admin list.", "warn");
 
   const byDay = {}; // per day: the latest submission of each kind { morning, night, checklist }
   for (const r of data) (byDay[r.day] ??= {})[r.kind || "checklist"] = r;

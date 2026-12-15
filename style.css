@@ -95,7 +95,7 @@ button:disabled { opacity: .55; cursor: default; }
 .frame { position: relative; aspect-ratio: 16 / 9; border-radius: 12px; overflow: hidden;
   background: rgba(6, 10, 31, .7); border: 1px dashed rgba(94, 234, 212, .35); }
 .frame video, .frame img { width: 100%; height: 100%; object-fit: cover; display: block; }
-.frame video { transform: scaleX(-1); } /* mirror the live preview like a selfie cam */
+.frame video.mirror { transform: scaleX(-1); } /* front camera: show it like a mirror */
 .placeholder { position: absolute; inset: 0; display: grid; place-content: center; text-align: center;
   font-size: 34px; color: var(--muted); }
 .placeholder span { font-size: 14px; margin-top: 4px; }

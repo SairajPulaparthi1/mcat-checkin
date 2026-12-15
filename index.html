@@ -5,9 +5,9 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Daily Orbit · MCAT Prep</title>
 <meta name="theme-color" content="#060a1f">
-<link rel="stylesheet" href="style.css?v=2">
-<script src="config.js?v=2"></script>
-<script src="theme.js?v=2"></script>
+<link rel="stylesheet" href="style.css?v=3">
+<script src="config.js?v=3"></script>
+<script src="theme.js?v=3"></script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 </head>
 <body>
@@ -224,7 +224,7 @@ $("ecg").innerHTML = ecgSVG();
 updateProgress();
 
 // ---- Webcam photo (required) ----
-let stream = null, photo = null; // photo = JPEG Blob
+let stream = null, photo = null, mirrored = true; // photo = JPEG Blob
 const show = (id, on) => $(id).classList.toggle("hidden", !on);
 function setHint(text, bad) { $("camHint").textContent = text; $("camHint").classList.toggle("bad", !!bad); }
 function stopCamera() { stream?.getTracks().forEach(t => t.stop()); stream = null; }
@@ -232,13 +232,17 @@ function stopCamera() { stream?.getTracks().forEach(t => t.stop()); stream = nul
 $("camStart").onclick = async () => {
   if (!navigator.mediaDevices?.getUserMedia) return setHint("This browser can't use the camera. Please open the link in Google Chrome.", true);
   try {
-    stream = await navigator.mediaDevices.getUserMedia({ video: { width: { ideal: 1280 }, height: { ideal: 720 } }, audio: false });
+    stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: "user", width: { ideal: 1280 }, height: { ideal: 720 } }, audio: false });
   } catch (err) {
     return setHint(err.name === "NotAllowedError"
       ? "Camera is blocked. Click the camera icon at the right end of Chrome's address bar, choose Allow, then try again."
       : err.name === "NotFoundError" ? "No camera found on this computer." : "Couldn't start the camera: " + err.message, true);
   }
   const v = $("video");
+  // Front cameras (and laptop webcams) show a mirror image, like a mirror or a phone's selfie camera.
+  // The saved photo is mirrored the same way, so it looks exactly like what she saw.
+  mirrored = stream.getVideoTracks()[0]?.getSettings().facingMode !== "environment";
+  v.classList.toggle("mirror", mirrored);
   v.srcObject = stream;
   show("placeholder", false); show("shot", false); show("video", true);
   show("camStart", false); show("camRetake", false); show("camSnap", false);
@@ -252,7 +256,9 @@ $("camSnap").onclick = () => {
   if (!v.videoWidth) return setHint("Camera is still starting — try again in a second.");
   const w = Math.min(1280, v.videoWidth), h = Math.round(v.videoHeight * w / v.videoWidth);
   const c = document.createElement("canvas"); c.width = w; c.height = h;
-  c.getContext("2d").drawImage(v, 0, 0, w, h);
+  const ctx = c.getContext("2d");
+  if (mirrored) { ctx.translate(w, 0); ctx.scale(-1, 1); }
+  ctx.drawImage(v, 0, 0, w, h);
   c.toBlob((b) => {
     photo = b;
     $("shot").src = URL.createObjectURL(b);
