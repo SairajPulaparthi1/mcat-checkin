@@ -7,7 +7,7 @@
 ## Setup (about 15 minutes)
 
 ### 1. Supabase database
-1. Open `supabase/setup.sql`. Replace `YOUR_EMAIL@gmail.com` (it appears 4 times) with your email.
+1. Open `supabase/setup.sql`. Replace `YOUR_EMAIL@gmail.com` (it appears 2 times) with your email.
 2. In Supabase, go to **SQL Editor**, paste the whole file and click **Run**.
 
 ### 2. Email notifications (Resend, free)
@@ -60,9 +60,15 @@ A night reflection sent before noon counts for the day before, so one finished a
 ## Reminder emails
 `reminder/reminder.gs` sends both links every day, at about 8:30 AM and 10:00 PM. Setup steps are at the top of the file.
 
+## More admins
+Each admin sees the whole Mission Log, photos included, and can accept photos.
+1. In the Supabase SQL Editor, run `insert into public.admins values (lower('their@email.com'));`
+2. In Supabase, go to **Authentication -> Users -> Add user -> Create new user**. Enter their email and a starter password, and tick **Auto Confirm User**. They can change it at the bottom of the Mission Log. (The emailed sign-in link only works for members of the Supabase project team.)
+3. For notifications, add their email to `OTHER_ADMINS` in the Apps Script and run `setup` again.
+
 ## Changing the questions
 Edit the `FORMS` list in `config.js`. The pages, the emails and the Mission Log all follow it.
 
 ## Troubleshooting
 - **No email arrives:** in Supabase, open **Table Editor → net._http_response** to see Resend's reply.
-- **History page is empty:** make sure you signed in with the exact email written in `setup.sql`.
+- **History page is empty:** make sure the email you signed in with is in the `admins` table.

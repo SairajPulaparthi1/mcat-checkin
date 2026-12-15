@@ -1,5 +1,5 @@
 -- Daily check-in app: run this whole file once in Supabase -> SQL Editor.
--- BEFORE running, replace YOUR_EMAIL@gmail.com below (4 places) with your own email.
+-- BEFORE running, replace YOUR_EMAIL@gmail.com below (2 places) with your own email.
 -- Safe to run again after changes: it only adds what's missing.
 
 create extension if not exists pg_net;
@@ -23,25 +23,40 @@ alter table public.checkins add column if not exists kind text not null default 
 alter table public.checkins add column if not exists answers jsonb not null default '[]'
   check (jsonb_typeof(answers) = 'array' and char_length(answers::text) <= 20000);
 
--- 2. Security: anyone with the link can submit, only you can read
+-- 2. Security: anyone with the link can submit, only admins can read
+-- The admin list. Everyone on it sees the whole Mission Log, photos included.
+create table if not exists public.admins (email text primary key check (email = lower(email)));
+alter table public.admins enable row level security;            -- no policies: not readable or editable from the website
+revoke all on public.admins from anon, authenticated;
+insert into public.admins values (lower('YOUR_EMAIL@gmail.com')) on conflict do nothing;
+-- Another admin: insert into public.admins values (lower('THEIR_EMAIL')) on conflict do nothing;
+-- Remove one:    delete from public.admins where email = lower('THEIR_EMAIL');
+
+create or replace function public.is_admin() returns boolean
+language sql stable security definer set search_path = '' as $$
+  select exists (select 1 from public.admins where email = lower(auth.jwt() ->> 'email'))
+$$;
+revoke all on function public.is_admin() from public, anon;
+grant execute on function public.is_admin() to authenticated;
+
 alter table public.checkins enable row level security;
 
 drop policy if exists "anyone can submit" on public.checkins;
 create policy "anyone can submit" on public.checkins
   for insert to anon, authenticated with check (kind = 'night' or photo_path is not null);  -- photo required except at night
 
--- You can mark photos accepted (and change nothing else)
+-- Admins can mark photos accepted (and change nothing else)
 drop policy if exists "owner can review" on public.checkins;
 create policy "owner can review" on public.checkins
   for update to authenticated
-  using ((auth.jwt() ->> 'email') = 'YOUR_EMAIL@gmail.com');
+  using (public.is_admin());
 -- Table access (newer Supabase projects don't grant this automatically; the policies above still apply)
 revoke all on public.checkins from anon, authenticated;
 grant insert on public.checkins to anon, authenticated;
 grant select on public.checkins to authenticated;
 grant update (photo_accepted) on public.checkins to authenticated;
 
--- Photo storage: private bucket. Anyone with the link can upload; only you can view.
+-- Photo storage: private bucket. Anyone with the link can upload; only admins can view.
 insert into storage.buckets (id, name, public, file_size_limit, allowed_mime_types)
 values ('checkin-photos', 'checkin-photos', false, 5242880, array['image/jpeg'])
 on conflict (id) do nothing;
@@ -53,12 +68,12 @@ create policy "anyone can upload checkin photos" on storage.objects
 drop policy if exists "owner can view checkin photos" on storage.objects;
 create policy "owner can view checkin photos" on storage.objects
   for select to authenticated
-  using (bucket_id = 'checkin-photos' and (auth.jwt() ->> 'email') = 'YOUR_EMAIL@gmail.com');
+  using (bucket_id = 'checkin-photos' and public.is_admin());
 
 drop policy if exists "owner can read" on public.checkins;
 create policy "owner can read" on public.checkins
   for select to authenticated
-  using ((auth.jwt() ->> 'email') = 'YOUR_EMAIL@gmail.com');
+  using (public.is_admin());
 
 -- 3. Email you on every submission (via Resend; key is kept in Supabase Vault)
 create or replace function public.esc(t text) returns text language sql immutable as $$
@@ -122,6 +137,9 @@ begin
   if new.photo_path is not null then
     body := body || '<p style="color:#9aa3c7;margin-top:18px">&#128247; Photo saved &mdash; review it in your Mission Log.</p>';
   end if;
+  body := body || '<p style="margin:22px 0 6px"><a href="https://sairajpulaparthi1.github.io/mcat-checkin/history.html" '
+    'style="background:#5eead4;color:#04201c;text-decoration:none;font-weight:700;padding:14px 22px;border-radius:12px;display:inline-block">'
+    'Open Mission Log &rarr;</a></p>';
 
   html :=
     '<div style="font-family:-apple-system,Segoe UI,sans-serif;max-width:520px;background:#0b1030;color:#eef0fb;'
